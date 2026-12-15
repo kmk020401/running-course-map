@@ -1,0 +1,15 @@
+{
+  "name": "나의 러닝코스 지도",
+  "short_name": "러닝지도",
+  "description": "러닝 코스와 장소를 지도에 그리고 저장하는 개인용 지도",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ff4f1f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
