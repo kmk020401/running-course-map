@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>나의 러닝코스 지도</title>
+<meta name="claude:search" content="러닝 코스와 장소를 지도에 그리고 저장하는 개인용 앱. 지도를 클릭해 도로를 따라 코스를 그리고, 거리·예상 시간·달린 기록·별점·주차장·메모를 남긴다. 뛰어본 코스와 뛰어볼 코스를 실선과 점선으로 구분해 보여 주는 러닝 코스 플래너.">
+<meta name="theme-color" content="#ff4f1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="러닝지도">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12161c);--ink:light-dark(#11161d,#eef1f4);--mute:light-dark(#5b6470,#9aa4b0);--line:light-dark(#e2e5e9,#283039);--soft:light-dark(#f2f4f6,#1b2129);--acc:#ff4f1f;--accd:#e23d0f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;display:grid;grid-template-columns:390px minmax(0,1fr);height:100dvh;overflow:hidden}
+#panel{overflow-y:auto;border-right:1px solid var(--line);padding:22px 20px 28px;display:flex;flex-direction:column;gap:16px}
+#panel>*{flex-shrink:0}
+#mapwrap{position:relative}
+#map{position:absolute;inset:0;background:var(--soft)}
+#map.draw{cursor:crosshair}
+h1{font-size:30px;line-height:1.08;margin:0;font-weight:800;letter-spacing:-.02em}
+h2{font-size:24px;line-height:1.15;margin:0;font-weight:800;display:flex;gap:10px;align-items:center}
+h3{font-size:15px;margin:0 0 8px}
+p{margin:0}
+.sub,.hint,small{color:var(--mute)}
+.hint{font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:84px;resize:vertical}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--soft);cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:var(--accd)}
+.btn.danger{color:#d62020}
+.btn.danger[data-armed]{background:#d62020;color:#fff;border-color:#d62020}
+.btn:disabled{opacity:.45;cursor:default}
+.wide{width:100%}
+.link{background:none;border:0;padding:8px 0;min-height:44px;cursor:pointer;color:var(--mute);font-weight:600}
+.link[data-armed]{color:#d62020}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 auto}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:2px;background:var(--line);border-radius:14px;overflow:hidden}
+.stats div{background:var(--soft);padding:12px 14px}
+.stats b{display:block;font-size:30px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.stats b.big{font-size:40px;color:var(--acc)}
+.stats span{font-size:13px;color:var(--mute)}
+.sw{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.colors{display:flex;gap:8px;flex-wrap:wrap}
+.colors button{width:36px;height:36px;border-radius:50%;background:var(--c);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.colors button[aria-pressed=true]{box-shadow:0 0 0 3px var(--c)}
+.tog{display:flex;gap:10px;align-items:center;font-weight:600;cursor:pointer;min-height:44px}
+.tog input{width:20px;min-height:20px;height:20px;accent-color:var(--acc);flex:none}
+.pace{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.pace input{width:90px;flex:none;text-align:center}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.list button{width:100%;text-align:start;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);cursor:pointer}
+.list button:hover{border-color:var(--c)}
+.list b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .km{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
+.list small{grid-column:2/4;font-size:13px}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:20px;color:var(--mute);font-size:15px}
+.total{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mute)}
+.total b{color:var(--ink);font-size:20px;font-weight:800;margin-inline-end:2px}
+.runs{list-style:none;margin:0;padding:0;font-variant-numeric:tabular-nums}
+.runs li{display:grid;grid-template-columns:minmax(0,1fr) auto auto 44px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.runs .best{color:var(--acc);font-weight:800}
+.runs button{width:44px;height:44px;border:0;background:none;cursor:pointer;color:var(--mute);font-size:18px}
+.memo{white-space:pre-wrap;background:var(--soft);border-radius:12px;padding:12px 14px;font-size:15px}
+section{display:grid;gap:10px}
+hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+.ctl{position:absolute;z-index:1000;display:flex;gap:8px}
+.ctl.tl{top:12px;left:12px;right:200px;max-width:420px;flex-direction:column}
+.ctl.tr{top:12px;right:12px}
+.ctl input,.ctl select,.ctl .btn{box-shadow:0 2px 10px #0003;border-color:transparent;background:var(--bg)}
+.ctl select{width:auto}
+#res{background:var(--bg);border-radius:12px;box-shadow:0 6px 20px #0003;overflow:hidden;max-height:50vh;overflow-y:auto}
+#res button{display:block;width:100%;text-align:start;padding:10px 14px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;font-size:14px;min-height:44px}
+#res button:hover{background:var(--soft)}
+#res p{padding:12px 14px;font-size:14px;color:var(--mute)}
+#banner{position:absolute;z-index:1000;left:50%;bottom:24px;transform:translateX(-50%);background:#11161d;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;font-weight:600;box-shadow:0 4px 16px #0004;white-space:nowrap;pointer-events:none}
+#toast{position:fixed;z-index:2000;left:50%;top:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.on{opacity:1}
+.pin{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:800 11px/1 "Pretendard Variable",Pretendard,sans-serif;padding:5px 8px;border-radius:99px;background:#11161d;color:#fff;box-shadow:0 1px 4px #0005}
+.pin.start{background:var(--acc)}
+.pin.km{background:#fff;color:#11161d;border:2px solid var(--c);padding:3px 6px;font-size:10px}
+.wp{position:absolute;width:16px;height:16px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:3px solid var(--c);cursor:grab;box-shadow:0 1px 4px #0006}
+.wp::after{content:"";position:absolute;inset:-12px}
+.wp.start{width:26px;height:26px;background:var(--c);border-color:#fff;color:#fff;font:800 11px/20px sans-serif;text-align:center}
+.wp.end{width:20px;height:20px;background:#11161d;border-color:#fff}
+.me{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);border-radius:50%;background:#1f6feb;border:3px solid #fff;box-shadow:0 0 0 6px #1f6feb44}
+.stars{display:flex;margin-inline-start:-6px}
+.stars button{width:44px;height:44px;border:0;background:none;padding:0;font-size:30px;line-height:1;color:light-dark(#d3d8de,#3a434e);cursor:pointer}
+.stars button.on{color:#f5a300}
+.st{color:#f5a300;letter-spacing:1px}
+.badge{font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--soft);color:var(--mute);flex:none}
+.badge.ran{background:var(--acc);color:#fff}
+.meta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.meta .link{padding:0 4px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.head h3{margin:0;font-size:19px}
+.head select{width:auto;min-height:40px;padding:6px 10px}
+.cnt{color:var(--acc)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:40px;padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ppin{position:absolute;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:7px;background:#1f6feb;color:#fff;border:2px solid #fff;font:800 15px/24px sans-serif;text-align:center;box-shadow:0 1px 5px #0006;cursor:grab}
+.pin.cname{background:#fff;color:#11161d;border:2px solid var(--c);padding:4px 8px;font-size:11px;cursor:pointer;transform:translate(-50%,calc(-100% - 6px));max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.plc{position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 1px 5px #0006;cursor:pointer}
+.plc::after{content:"";position:absolute;inset:-10px}
+.plc.todo{background:#fff;border:5px solid var(--c)}
+.plc.on{width:32px;height:32px;box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 30%,transparent),0 1px 5px #0006}
+.pin.cname.up{transform:translate(-50%,calc(-100% - 16px))}
+.sw.pl{border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+.list .km.kind{font-size:13px;font-weight:700;color:var(--mute);background:var(--soft);padding:2px 8px;border-radius:99px}
+.popw .leaflet-popup-content-wrapper,.popw .leaflet-popup-tip{background:var(--bg);color:var(--ink)}
+.popw .leaflet-popup-content{margin:14px}
+.popq{display:grid;gap:8px;min-width:200px}
+.seg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px;background:var(--soft)}
+.seg button{min-height:44px;border:0;border-radius:9px;background:none;font-weight:700;cursor:pointer;color:var(--mute)}
+.seg button[aria-checked=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px #0002}
+.seg button[data-v=todo][aria-checked=true]{color:var(--acc)}
+.badge.todo{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.plan{font-size:14px;font-weight:700}
+.next{display:grid;gap:2px;text-align:start;padding:14px 16px;border-radius:14px;border:0;border-inline-start:6px solid var(--c);background:var(--soft);cursor:pointer}
+.next small{color:var(--acc);font-weight:700;font-size:13px}
+.next b{font-size:20px;line-height:1.2}
+.next span{font-size:14px;color:var(--mute)}
+.fstat{margin-top:6px;font-size:13px;font-weight:600;color:light-dark(#18794e,#4cc38a)}
+.fstat::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-inline-end:6px;vertical-align:1px}
+.fstat.bad{color:#d62020}
+.mid{position:absolute;width:14px;height:14px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:2px dashed var(--c);opacity:.85;cursor:grab;box-shadow:0 1px 3px #0004}
+.mid::after{content:"";position:absolute;inset:-12px}
+.mid:hover{opacity:1;transform:translate(-50%,-50%) scale(1.25)}
+#locate.on{background:#1f6feb;color:#fff}
+#fold{display:none}
+.leaflet-container{font-family:inherit}
+.darkt{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
+@media(max-width:760px){
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+ #mapwrap{order:1}
+ #panel{order:2;max-height:50dvh;border-right:0;border-top:1px solid var(--line);padding:16px}
+ h1{font-size:24px}
+ .ctl.tl{right:12px;top:64px;max-width:none}
+ .ctl.tr{left:12px;justify-content:flex-end}
+ #fold{display:inline-flex;position:absolute;z-index:1000;left:12px;bottom:12px;background:var(--bg);border-color:transparent;box-shadow:0 2px 10px #0003}
+ body.folded{grid-template-rows:minmax(0,1fr) 0}
+ body.folded #panel{display:none}
+ #banner{bottom:68px}
+}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<aside id="panel"><h1>나의 러닝코스 지도</h1><p class="sub">불러오는 중…</p></aside>
+<div id="mapwrap">
+  <div id="map"></div>
+  <form class="ctl tl" id="sf">
+    <input id="q" type="search" placeholder="장소 검색 (예: 여의도 한강공원) 후 Enter" autocomplete="off">
+    <div id="res" hidden></div>
+  </form>
+  <div class="ctl tr">
+    <select id="layer" aria-label="지도 스타일">
+      <option value="osm">기본 지도</option>
+      <option value="trail">산책로·자전거길</option>
+      <option value="sat">위성 사진</option>
+      <option value="dark">어두운 지도</option>
+    </select>
+    <button class="btn" id="locate" type="button" aria-label="내 위치로 이동">내 위치</button>
+  </div>
+  <div id="banner" hidden></div>
+  <button class="btn" id="fold" type="button" aria-expanded="true" aria-controls="panel">지도 크게</button>
+</div>
+<div id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLORS=['#ff4f1f','#1f6feb','#d6249f','#00a3a3','#f5a300','#7a3ff2','#11161d'];
+const KEY='runmap.courses.v1';
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('브라우저 저장소에 저장하지 못했어요. 백업 내보내기를 이용해 주세요')}}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- 거리·시간 계산 ---------- */
+const rad=x=>x*Math.PI/180;
+function hav(a,b){const dLat=rad(b[0]-a[0]),dLng=rad(b[1]-a[1]);const h=Math.sin(dLat/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLng/2)**2;return 2*6371008.8*Math.asin(Math.min(1,Math.sqrt(h)))}
+function pathOf(c){const out=[];c.segs.forEach((s,i)=>s.forEach((p,j)=>{if(i&&!j)return;out.push(p)}));if(!out.length&&c.wps.length)out.push(c.wps[0]);return out}
+function lenOf(pts){let d=0;for(let i=1;i<pts.length;i++)d+=hav(pts[i-1],pts[i]);return d}
+const distOf=c=>lenOf(pathOf(c));
+function kmMarks(pts){const out=[];let d=0,next=1000;for(let i=1;i<pts.length;i++){const s=hav(pts[i-1],pts[i]);while(s>0&&d+s>=next){const t=(next-d)/s,a=pts[i-1],b=pts[i];out.push({km:next/1000,p:[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]});next+=1000}d+=s}return out}
+const km=m=>(m/1000).toFixed(2);
+function parseT(s){const p=String(s).trim().split(':');if(!p[0]||p.length>3)return null;const n=p.map(Number);if(n.some(x=>!isFinite(x)||x<0))return null;const t=n.reduce((a,x)=>a*60+x,0);return t>0?t:null}
+function fmtT(sec){sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')}
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const r6=x=>Math.round(x*1e6)/1e6;
+
+/* ---------- 데이터 ---------- */
+const okPt=p=>Array.isArray(p)&&p.length>=2&&isFinite(p[0])&&isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180;
+function norm(c){
+  if(!c||typeof c!=='object')return null;
+  const segs=(Array.isArray(c.segs)?c.segs:[]).map(s=>(Array.isArray(s)?s:[]).filter(okPt).map(p=>[+p[0],+p[1]])).filter(s=>s.length>1);
+  let wps=(Array.isArray(c.wps)?c.wps:[]).filter(okPt).map(p=>[+p[0],+p[1]]);
+  const place=!segs.length;
+  if(place&&!wps.length)return null;
+  const fits=place||wps.length===segs.length+1;
+  if(place)wps=[wps[0]];else if(!fits)wps=[segs[0][0],segs.at(-1).at(-1)];
+  const runs=(Array.isArray(c.runs)?c.runs:[]).filter(r=>r&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&+r.time>0).map(r=>({date:r.date,time:+r.time}));
+  const pk=c.parking&&typeof c.parking==='object'?c.parking:{};
+  return{id:String(c.id||uid()),kind:place?'place':'course',name:String(c.name||(place?'이름 없는 장소':'이름 없는 코스')).slice(0,80),color:/^#[0-9a-f]{6}$/i.test(c.color)?c.color:COLORS[0],memo:String(c.memo||'').slice(0,3000),snap:!!c.snap,locked:!place&&(!!c.locked||!fits),wps,segs,runs,
+    ran:!!c.ran||runs.length>0,rating:Math.max(0,Math.min(5,Math.round(+c.rating||0))),
+    plan:/^\d{4}-\d\d-\d\d$/.test(c.plan)?c.plan:'',
+    parking:{text:String(pk.text||'').slice(0,500),pt:okPt(pk.pt)?[+pk.pt[0],+pk.pt[1]]:null},
+    created:+c.created||Date.now()};
+}
+let courses=(store.get(KEY,[])||[]).map(norm).filter(Boolean);
+/* 파일 저장: 지도 서버(server.py)로 열었을 때만 data.json 에 기록, 아니면 이 기기 브라우저에만 저장 */
+let fileMode=false,fileStat='',fileT=0,fileFailShown=false;
+const save=()=>{store.set(KEY,courses);if(fileMode)queueFile()};
+function queueFile(){clearTimeout(fileT);fileStat='저장 중…';showStat();fileT=setTimeout(writeFile,300)}
+async function writeFile(){
+  try{
+    const r=await fetch('api/data',{method:'PUT',headers:{'Content-Type':'application/json','X-Runmap':'1'},body:JSON.stringify({app:'running-course-map',version:1,saved:new Date().toISOString(),courses})});
+    if(!r.ok)throw new Error(r.status);
+    const d=new Date();fileStat=`data.json 파일에 저장됨 · ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;fileFailShown=false;
+  }catch(e){
+    fileStat='파일 저장 실패 · 지금은 브라우저에만 저장됨';
+    if(!fileFailShown){toast('data.json 파일에 저장하지 못했어요. 지도 서버(검은 창)가 켜져 있는지 확인해 주세요');fileFailShown=true}
+  }
+  showStat();
+}
+function showStat(){const e=$('#fstat');if(e){e.textContent=fileStat;e.classList.toggle('bad',fileStat.includes('실패'))}}
+async function initFile(){
+  let j;
+  try{
+    const r=await fetch('api/data',{cache:'no-store'});
+    if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return;
+    j=await r.json();
+  }catch{return}
+  fileMode=true;
+  const fromFile=(j&&Array.isArray(j.courses)?j.courses:[]).map(norm).filter(Boolean);
+  let merged=fromFile;
+  if(!store.get('runmap.fileSynced',false)){
+    const ids=new Set(fromFile.map(c=>c.id));
+    merged=[...fromFile,...courses.filter(c=>!ids.has(c.id))];
+    store.set('runmap.fileSynced',true);
+  }
+  courses=merged;store.set(KEY,courses);
+  if(!j||merged.length!==fromFile.length)await writeFile();else fileStat='data.json 파일과 연결됨';
+  if(view!=='edit')render();
+  showStat();
+}
+let view='list',sel=null,draft=null,draft0='',undo=[];
+let showAll=store.get('runmap.showAll',true);
+let pace=store.get('runmap.pace','5:30');
+const paceSec=()=>parseT(pace)||330;
+let filt=store.get('runmap.filter','all'),sortBy=store.get('runmap.sort','new'),pickP=false;
+const isPlace=c=>c.kind==='place';
+const visible=c=>filt==='ran'?c.ran:filt==='todo'?!c.ran:filt==='place'?isPlace(c):filt==='course'?!isPlace(c):true;
+const noun=c=>isPlace(c)?'장소':'코스';
+const fmtD=s=>{const[,m,d]=s.split('-');return`${+m}월 ${+d}일`};
+const dday=s=>{const[y,m,d]=s.split('-').map(Number);const t=new Date();const n=Math.round((new Date(y,m-1,d)-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5);return n===0?'오늘':n>0?`D-${n}`:`${-n}일 지남`};
+const planTxt=c=>c.plan?`${fmtD(c.plan)} 예정 (${dday(c.plan)})`:'';
+const SORTS={plan:(a,b)=>(a.ran-b.ran)||(a.plan||'9999').localeCompare(b.plan||'9999')||b.created-a.created,new:(a,b)=>b.created-a.created,rating:(a,b)=>b.rating-a.rating||b.created-a.created,dist:(a,b)=>distOf(b)-distOf(a)};
+const starTxt=v=>'★'.repeat(v)+'☆'.repeat(5-v);
+const stars=(v,act)=>`<div class="stars" role="group" aria-label="별점 ${v}점">${[1,2,3,4,5].map(i=>`<button type="button" data-act="${act}" data-v="${i}" class="${i<=v?'on':''}" aria-label="별 ${i}개" aria-pressed="${i<=v}">★</button>`).join('')}</div>`;
+const byId=id=>courses.find(c=>c.id===id);
+
+/* ---------- 지도 ---------- */
+const OSM='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const TILES={
+  osm:{u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',a:OSM,max:19},
+  dark:{u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',a:OSM,max:19,cls:'darkt'},
+  trail:{u:'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',a:OSM+' · CyclOSM',max:19,s:'abc'},
+  sat:{u:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',a:'Imagery &copy; Esri',max:19}};
+const v0=store.get('runmap.view',{c:[37.5283,126.9326],z:14});
+const map=L.map('map',{zoomControl:false}).setView(v0.c,v0.z);
+L.control.zoom({position:'bottomright'}).addTo(map);
+let base;
+function setBase(k){
+  if(!TILES[k])k='osm';
+  const t=TILES[k];
+  if(base)map.removeLayer(base);
+  base=L.tileLayer(t.u,{maxZoom:t.max,subdomains:t.s||'abc',attribution:t.a,className:t.cls||''}).addTo(map);
+  $('#layer').value=k;store.set('runmap.base',k);
+}
+setBase(store.get('runmap.base',matchMedia('(prefers-color-scheme: dark)').matches?'dark':'osm'));
+map.on('moveend',()=>{const c=map.getCenter();store.set('runmap.view',{c:[c.lat,c.lng],z:map.getZoom()})});
+
+const courseLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),meLayer=L.layerGroup().addTo(map);
+const icon=html=>L.divIcon({className:'',iconSize:[0,0],html});
+function addKm(g,pts,color){kmMarks(pts).forEach(k=>g.addLayer(L.marker(k.p,{icon:icon(`<div class="pin km" style="--c:${color}">${k.km}km</div>`),interactive:false,keyboard:false})))}
+function addEnds(g,pts){
+  g.addLayer(L.marker(pts[0],{icon:icon('<div class="pin start">출발</div>'),interactive:false,keyboard:false,zIndexOffset:1000}));
+  if(hav(pts[0],pts.at(-1))>20)g.addLayer(L.marker(pts.at(-1),{icon:icon('<div class="pin">도착</div>'),interactive:false,keyboard:false,zIndexOffset:900}));
+}
+function addP(g,pt,text,drag){
+  const m=L.marker(pt,{icon:icon('<div class="ppin">P</div>'),draggable:!!drag,zIndexOffset:1500,keyboard:false,title:'주차장'}).addTo(g);
+  if(text)m.bindTooltip('주차장 · '+esc(text));
+  return m;
+}
+function drawCourses(){
+  courseLayer.clearLayers();
+  courses.forEach(c=>{
+    const on=sel===c.id&&!draft;
+    if(draft&&draft.id===c.id)return;
+    if(!on&&(!showAll||!visible(c)))return;
+    const dim=!on&&(sel||draft);
+    if(isPlace(c)){
+      const tag=dim?'':`<div class="pin cname up" style="--c:${c.color}">${esc(c.name)}${c.rating?` <span class="st">★${c.rating}</span>`:''}</div>`;
+      const m=L.marker(c.wps[0],{icon:icon(`<div class="plc${c.ran?'':' todo'}${on?' on':''}" style="--c:${c.color}"></div>${tag}`),opacity:dim?.5:1,keyboard:false,title:c.name,zIndexOffset:on?2500:500}).addTo(courseLayer);
+      if(!draft)m.on('click',()=>openCourse(c.id));
+      if(on&&c.parking.pt)addP(courseLayer,c.parking.pt,c.parking.text);
+      return;
+    }
+    const pts=pathOf(c);if(pts.length<2)return;
+    if(on)L.polyline(pts,{color:'#fff',weight:10,opacity:.9,interactive:false}).addTo(courseLayer);
+    const l=L.polyline(pts,{color:c.color,weight:on?6:4,opacity:dim?.35:.9,dashArray:c.ran?null:'8 9',bubblingMouseEvents:false}).addTo(courseLayer);
+    l.bindTooltip(esc(c.name)+' · '+km(lenOf(pts))+'km'+(c.rating?' · '+'★'.repeat(c.rating):''),{sticky:true});
+    if(!draft)l.on('click',()=>openCourse(c.id));
+    if(on){addKm(courseLayer,pts,c.color);addEnds(courseLayer,pts);if(c.parking.pt)addP(courseLayer,c.parking.pt,c.parking.text)}
+    else if(!dim){
+      const m=L.marker(pts[0],{icon:icon(`<div class="pin cname" style="--c:${c.color}">${esc(c.name)}${c.rating?` <span class="st">★${c.rating}</span>`:''}</div>`),keyboard:false,title:c.name}).addTo(courseLayer);
+      if(!draft)m.on('click',()=>openCourse(c.id));
+    }
+  });
+}
+function drawDraft(){
+  draftLayer.clearLayers();
+  if(!draft){updStats();return}
+  const pts=pathOf(draft);
+  if(pts.length>1){
+    L.polyline(pts,{color:'#fff',weight:10,opacity:.9,interactive:false}).addTo(draftLayer);
+    L.polyline(pts,{color:draft.color,weight:6,interactive:false}).addTo(draftLayer);
+    addKm(draftLayer,pts,draft.color);
+  }
+  if(draft.parking.pt){const m=addP(draftLayer,draft.parking.pt,draft.parking.text,true);m.on('dragend',e=>{const ll=e.target.getLatLng();draft.parking.pt=[r6(ll.lat),r6(ll.lng)]})}
+  if(isPlace(draft)){
+    if(draft.wps.length){
+      const m=L.marker(draft.wps[0],{icon:icon(`<div class="plc on" style="--c:${draft.color}"></div>`),draggable:true,zIndexOffset:2000,keyboard:false}).addTo(draftLayer);
+      m.on('dragend',e=>{const ll=e.target.getLatLng();draft.wps[0]=[r6(ll.lat),r6(ll.lng)]});
+    }
+  }
+  else if(draft.locked){if(pts.length>1)addEnds(draftLayer,pts)}
+  else draft.wps.forEach((p,i)=>{
+    const last=i===draft.wps.length-1&&i>0;
+    const cls=i===0?'start':last?'end':'';
+    const m=L.marker(p,{icon:icon(`<div class="wp ${cls}" style="--c:${draft.color}">${i===0?'S':''}</div>`),draggable:true,zIndexOffset:i===0?2000:1000}).addTo(draftLayer);
+    m.on('dragend',e=>{const ll=e.target.getLatLng();moveWp(i,[r6(ll.lat),r6(ll.lng)])});
+    m.on('click',()=>{if(i===0&&draft.wps.length>1)closeLoop();else removeWp(i)});
+  });
+  if(!isPlace(draft)&&!draft.locked)draft.segs.forEach((s,i)=>{
+    const mp=midOf(s);if(!mp)return;
+    const m=L.marker(mp,{icon:icon(`<div class="mid" style="--c:${draft.color}" title="끌거나 누르면 여기에 점 추가"></div>`),draggable:true,zIndexOffset:500,keyboard:false}).addTo(draftLayer);
+    m.on('dragend',e=>{const ll=e.target.getLatLng();insertWp(i,[r6(ll.lat),r6(ll.lng)])});
+    m.on('click',()=>insertWp(i,[r6(mp[0]),r6(mp[1])]));
+  });
+  updStats();
+}
+function midOf(s){
+  const L0=lenOf(s);if(L0<20)return null;
+  let d=0;for(let i=1;i<s.length;i++){const k=hav(s[i-1],s[i]);if(d+k>=L0/2){const t=k?(L0/2-d)/k:0;return[s[i-1][0]+(s[i][0]-s[i-1][0])*t,s[i-1][1]+(s[i][1]-s[i-1][1])*t]}d+=k}
+  return null;
+}
+function fit(pts){if(pts.length>1)map.fitBounds(L.latLngBounds(pts),{padding:[40,40],maxZoom:17})}
+function focus(c){if(isPlace(c))map.setView(c.wps[0],Math.max(map.getZoom(),16));else fit(pathOf(c))}
+
+/* ---------- 경로 편집 ---------- */
+let busy=Promise.resolve(),pending=0;
+function setBusy(d){pending+=d;banner()}
+function task(fn){const d=draft;busy=busy.then(()=>draft===d?fn(d):0).catch(e=>console.error(e)).then(()=>{if(draft===d)drawDraft()});return busy}
+function snap0(d){undo.push(JSON.stringify({wps:d.wps,segs:d.segs}));if(undo.length>200)undo.shift()}
+async function route(d,a,b){
+  if(!d.snap||hav(a,b)<3)return[a,b];
+  setBusy(1);
+  try{
+    const r=await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`);
+    if(!r.ok)throw new Error(r.status);
+    const j=await r.json();const c=j.routes?.[0]?.geometry?.coordinates;
+    if(!c||c.length<2)throw new Error('no route');
+    return c.map(([x,y])=>[r6(y),r6(x)]);
+  }catch(e){toast('도로 경로를 찾지 못해 직선으로 이었어요');return[a,b]}
+  finally{setBusy(-1)}
+}
+function addWp(p){task(async d=>{
+  snap0(d);d.wps.push(p);
+  if(d.wps.length>1){const i=d.wps.length-2;const s=await route(d,d.wps[i],p);d.segs.push(s);d.wps[i+1]=s.at(-1);if(i===0)d.wps[0]=s[0]}
+})}
+function moveWp(i,p){task(async d=>{
+  snap0(d);d.wps[i]=p;
+  if(i>0){const s=await route(d,d.wps[i-1],p);d.segs[i-1]=s;d.wps[i]=s.at(-1)}
+  if(i<d.segs.length){const s=await route(d,d.wps[i],d.wps[i+1]);d.segs[i]=s;if(i===0)d.wps[0]=s[0]}
+})}
+function removeWp(i){task(async d=>{
+  snap0(d);const n=d.wps.length;
+  if(n===1){d.wps.length=0;d.segs.length=0}
+  else if(i===0){d.wps.shift();d.segs.shift()}
+  else if(i===n-1){d.wps.pop();d.segs.pop()}
+  else{const s=await route(d,d.wps[i-1],d.wps[i+1]);d.wps.splice(i,1);d.segs.splice(i-1,2,s)}
+})}
+function insertWp(i,p){task(async d=>{
+  if(i>=d.segs.length)return;
+  snap0(d);
+  const s1=await route(d,d.wps[i],p),s2=await route(d,s1.at(-1),d.wps[i+1]);
+  d.wps.splice(i+1,0,s1.at(-1));d.segs.splice(i,1,s1,s2);
+})}
+function closeLoop(){if(draft&&draft.wps.length>1)addWp(draft.wps[0].slice())}
+function reverseD(){task(async d=>{snap0(d);d.wps.reverse();d.segs.reverse().forEach(s=>s.reverse())})}
+function undoD(){task(async d=>{if(!undo.length)return toast('되돌릴 작업이 없어요');const s=JSON.parse(undo.pop());d.wps=s.wps;d.segs=s.segs})}
+function clearD(){task(async d=>{if(!d.wps.length)return;snap0(d);d.wps=[];d.segs=[]})}
+const pop=L.popup({autoPan:false,className:'popw'});
+map.on('click',e=>{
+  const p=[r6(e.latlng.lat),r6(e.latlng.lng)];
+  if(view!=='edit'||!draft){
+    const el=document.createElement('div');el.className='popq';
+    el.innerHTML='<button class="btn pri" type="button">이 위치를 장소로 저장</button><button class="btn" type="button">여기서 코스 그리기</button>';
+    const [b1,b2]=el.querySelectorAll('button');
+    b1.onclick=()=>startEdit(null,'place',p);
+    b2.onclick=()=>startEdit(null,'course',p);
+    pop.setLatLng(e.latlng).setContent(el).openOn(map);
+    return;
+  }
+  if(pickP){draft.parking.pt=p;pickP=false;render();toast('주차장 위치를 표시했어요. P 아이콘은 끌어서 옮길 수 있어요');return}
+  if(isPlace(draft)){const first=!draft.wps.length;draft.wps=[p];render();if(first)toast('위치를 정했어요. 이름과 정보를 적고 저장하세요');return}
+  if(!draft.locked)addWp(p);
+});
+
+/* ---------- 화면(패널) ---------- */
+const P=$('#panel');
+function banner(){
+  const b=$('#banner');
+  if(pending>0){b.textContent='도로 경로 계산 중…';b.hidden=false}
+  else if(view==='edit'&&pickP){b.textContent='주차장 위치를 지도에서 클릭하세요';b.hidden=false}
+  else if(view==='edit'&&draft&&!draft.locked&&!draft.wps.length){b.textContent=isPlace(draft)?'지도를 클릭해 장소 위치를 정하세요':'지도를 클릭해 출발점을 찍으세요';b.hidden=false}
+  else b.hidden=true;
+}
+function bestOf(c){return c.runs.length?Math.min(...c.runs.map(r=>r.time)):null}
+function render(){
+  $('#map').classList.toggle('draw',view==='edit'&&!!draft&&(!draft.locked||pickP));
+  P.innerHTML=view==='edit'?vEdit():view==='detail'&&byId(sel)?vDetail(byId(sel)):vList();
+  if(view==='detail'&&!byId(sel))view='list';
+  drawCourses();drawDraft();banner();
+}
+function vList(){
+  const n=courses.length,ranN=courses.filter(c=>c.ran).length,plN=courses.filter(isPlace).length;
+  const tot=courses.reduce((a,c)=>a+distOf(c),0),runs=courses.reduce((a,c)=>a+c.runs.length,0);
+  const list=courses.filter(visible).sort(SORTS[sortBy]||SORTS.new);
+  const items=list.map(c=>{
+    const pl=isPlace(c),d=distOf(c),b=bestOf(c);
+    const info=[(c.ran?'뛰어본 ':'뛰어볼 ')+noun(c)];
+    if(!c.ran&&c.plan)info.push(planTxt(c));
+    if(c.parking.text||c.parking.pt)info.push('주차 정보 있음');
+    if(!pl)info.push(c.runs.length?`최고 ${fmtT(b)}`:`예상 ${fmtT(d/1000*paceSec())}`);
+    else if(c.memo)info.push(esc(c.memo.split('\n')[0].slice(0,24)));
+    return`<li><button data-act="open" data-id="${esc(c.id)}" style="--c:${c.color}"><span class="sw${pl?' pl':''}"></span><b>${esc(c.name)}</b>${pl?'<span class="km kind">장소</span>':`<span class="km">${km(d)}<small> km</small></span>`}
+    <small>${c.rating?`<span class="st">${starTxt(c.rating)}</span> · `:''}${info.join(' · ')}</small></button></li>`}).join('');
+  const chips=[['all',`전체 ${n}`],['todo',`뛰어볼 ${n-ranN}`],['ran',`뛰어본 ${ranN}`],['course',`코스 ${n-plN}`],['place',`장소 ${plN}`]];
+  const t0=today(),next=courses.filter(c=>!c.ran&&c.plan>=t0).sort((a,b)=>a.plan.localeCompare(b.plan))[0];
+  return`<div><h1>나의 러닝코스 지도</h1><p class="sub" style="margin-top:6px">뛰어본 코스와 가보고 싶은 코스·장소를 지도에 모아 두는 곳.</p>${fileMode?`<p class="fstat${fileStat.includes('실패')?' bad':''}" id="fstat">${esc(fileStat)}</p>`:''}</div>
+  <div class="grid2"><button class="btn pri" data-act="new">새 코스 그리기</button><button class="btn" data-act="newp">장소만 저장</button></div>
+  <p class="hint">지도의 아무 곳이나 누르면 그 위치를 바로 장소로 저장할 수 있어요.</p>
+  ${next?`<button class="next" data-act="open" data-id="${esc(next.id)}" style="--c:${next.color}"><small>다음에 뛸 ${noun(next)} · ${dday(next.plan)}</small><b>${esc(next.name)}</b><span>${fmtD(next.plan)}${isPlace(next)?'':` · ${km(distOf(next))}km`}</span></button>`:''}
+  <section>
+  <div class="head"><h3>저장된 코스·장소 <span class="cnt">${n}</span></h3>
+  ${n?`<select id="sort" aria-label="정렬"><option value="new" ${sortBy==='new'?'selected':''}>최신순</option><option value="plan" ${sortBy==='plan'?'selected':''}>뛸 날짜순</option><option value="rating" ${sortBy==='rating'?'selected':''}>별점순</option><option value="dist" ${sortBy==='dist'?'selected':''}>거리순</option></select>`:''}</div>
+  ${n?`<div class="chips" role="group" aria-label="걸러보기">${chips.map(([k,t])=>`<button data-act="filt" data-f="${k}" aria-pressed="${filt===k}">${t}</button>`).join('')}</div>
+  <label class="tog"><input type="checkbox" id="all" ${showAll?'checked':''}> 저장한 것을 지도에 표시</label>
+  <p class="hint">지도에서 실선은 뛰어본 코스, 점선은 뛰어볼 코스, 동그란 핀은 장소예요(속이 빈 핀은 뛰어볼 장소). 이름표를 누르면 자세히 볼 수 있어요.</p>
+  ${list.length?`<ul class="list">${items}</ul>`:'<div class="empty">이 조건에 맞는 항목이 없어요.</div>'}
+  <div class="total"><span><b>${km(tot)}</b>km</span><span><b>${runs}</b>회 기록</span></div>`
+  :`<div class="empty">아직 저장한 게 없어요.<br>‘새 코스 그리기’로 점을 이어 코스를 만들거나, 지도의 한 지점을 눌러 장소로 저장해 보세요. 저장할 때 ‘뛰어볼’ 또는 ‘뛰어본’을 고를 수 있어요.</div>`}
+  </section>
+  <hr>
+  <section><h3>백업 · 가져오기</h3>
+  <p class="hint">${fileMode?'모든 변경은 지도 폴더의 <b>data.json</b> 파일에 자동 저장되고, 하루 한 번 <b>backups</b> 폴더에 사본이 남아요. 다른 기기로 옮길 때는 백업 파일을 쓰세요.':'코스는 이 기기의 브라우저에 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 백업해 두세요.'} 워치·앱에서 받은 GPX 파일도 불러올 수 있어요.</p>
+  <div class="grid2"><button class="btn" data-act="backup" ${courses.length?'':'disabled'}>백업 내보내기</button><label class="btn">파일 가져오기<input type="file" id="file" accept=".json,.gpx,application/gpx+xml,application/json" multiple hidden></label></div></section>`;
+}
+function vEdit(){
+  const d=draft,pl=isPlace(d),w=noun(d);
+  return`<button class="link" data-act="cancel">← 취소</button>
+  <h2>${d.id?w+' 수정':'새 '+w}</h2>
+  <input id="name" placeholder="${pl?'장소 이름 (예: 반포 한강공원 출발점)':'코스 이름 (예: 한강 반포 왕복)'}" value="${esc(d.name)}" maxlength="80">
+  <div class="colors" role="group" aria-label="색상">${COLORS.map(c=>`<button data-act="color" data-c="${c}" style="--c:${c}" aria-label="색상 ${c}" aria-pressed="${c===d.color}"></button>`).join('')}</div>
+  ${pl?`<p class="hint">${d.wps.length?'위치를 정했어요. 지도를 다시 누르거나 핀을 끌어서 옮길 수 있어요.':'지도를 눌러 장소 위치를 정하세요.'}</p>`:`
+  <div class="stats"><div><b class="big" id="sd">0.00</b><span>km</span></div><div><b id="st">0:00</b><span>예상 시간</span></div></div>
+  <label class="pace">페이스 <input id="pace" value="${esc(pace)}" inputmode="numeric" aria-label="페이스 (분:초 / km)"> /km 기준</label>
+  ${d.locked?`<p class="hint">GPX로 가져온 코스는 경로 모양을 바꿀 수 없어요. 이름·색·상태·별점·주차장·메모는 수정할 수 있어요.</p>`:`
+  <label class="tog"><input type="checkbox" id="snap" ${d.snap?'checked':''}> 도로·산책로 따라 그리기</label>
+  <div class="grid2">
+    <button class="btn" data-act="undo">되돌리기</button>
+    <button class="btn" data-act="loop">출발점으로 닫기</button>
+    <button class="btn" data-act="rev">방향 반대로</button>
+    <button class="btn" data-act="clear">전부 지우기</button>
+  </div>
+  <p class="hint">지도를 클릭하면 점이 이어져요. 점은 끌어서 옮기고, 누르면 지워져요. 점과 점 사이의 <b>작은 점선 동그라미</b>를 끌거나 누르면 그 자리에 점이 끼워져요. 출발점 <b>S</b>를 누르면 한 바퀴 코스로 닫혀요. 점 하나만 찍고 저장하면 장소로 저장돼요.</p>`}`}
+  <hr>
+  <section><h3>어떤 ${w}인가요?</h3>
+    <div class="seg" role="radiogroup" aria-label="상태">
+      <button type="button" role="radio" data-act="status" data-v="todo" aria-checked="${!d.ran}">뛰어볼 ${w}</button>
+      <button type="button" role="radio" data-act="status" data-v="done" aria-checked="${d.ran}">뛰어본 ${w}</button>
+    </div>
+    ${d.ran?'':`<label class="pace">언제 뛸까요? <input type="date" id="plan" value="${esc(d.plan)}" style="width:auto;flex:1" aria-label="뛸 날짜"></label><p class="hint">날짜는 비워 둬도 돼요.</p>`}
+  </section>
+  <section><h3>별점</h3>${stars(d.rating,'star')}</section>
+  <section><h3>주차장</h3>
+    <input id="ptext" placeholder="주차장 이름·요금·운영시간 (예: 2주차장, 10분 300원)" value="${esc(d.parking.text)}" maxlength="500">
+    <div class="grid2"><button class="btn${pickP?' on':''}" data-act="ppick">${pickP?'지도를 클릭하세요…':d.parking.pt?'위치 다시 찍기':'지도에 위치 찍기'}</button><button class="btn" data-act="pclear" ${d.parking.pt?'':'disabled'}>위치 지우기</button></div>
+  </section>
+  <section><h3>메모</h3>
+    <textarea id="memo" placeholder="노면, 오르막, 화장실·급수대, 신호등, 추천 시간대 등">${esc(d.memo)}</textarea>
+  </section>
+  <button class="btn pri wide" data-act="save">${w} 저장</button>`;
+}
+function vDetail(c){
+  const d=distOf(c),b=bestOf(c);
+  const runs=c.runs.slice().sort((x,y)=>y.date.localeCompare(x.date));
+  const pk=c.parking,pl=isPlace(c),w=noun(c);
+  const head=`<button class="link" data-act="back">← 저장된 코스·장소</button>
+  <div><h2><span class="sw${pl?' pl':''}" style="--c:${c.color}"></span>${esc(c.name)}</h2>
+  <div class="meta">${pl?'<span class="badge">장소</span>':''}<span class="badge ${c.ran?'ran':'todo'}">${c.ran?'뛰어본 '+w:'뛰어볼 '+w}</span>${!c.ran&&c.plan?`<span class="plan">${planTxt(c)}</span>`:''}</div></div>
+  ${c.ran?`<button class="link" data-act="ranT" style="text-align:start">뛰어볼 ${w}로 되돌리기</button>`:`<label class="pace">뛸 날짜 <input type="date" id="dplan" value="${esc(c.plan)}" style="width:auto;flex:1" aria-label="뛸 날짜"></label>
+  <button class="btn pri wide" data-act="done">다 뛰었어요 → 뛰어본 ${w}로</button>`}
+  ${stars(c.rating,'rate')}`;
+  const pkS=`<section><h3>주차장</h3>
+  ${pk.text||pk.pt?`${pk.text?`<div class="memo">${esc(pk.text)}</div>`:''}${pk.pt?`<button class="btn" data-act="pgo">지도에서 주차장 보기</button>`:''}`:`<p class="hint">주차장 정보가 없어요. ‘${w} 수정’에서 추가할 수 있어요.</p>`}
+  </section>
+  <section><h3>메모</h3>${c.memo?`<div class="memo">${esc(c.memo)}</div>`:`<p class="hint">메모가 없어요. ‘${w} 수정’에서 적을 수 있어요.</p>`}</section>`;
+  if(pl){
+    const [la,ln]=c.wps[0];
+    return`${head}${pkS}
+    <p class="hint">위치 ${la.toFixed(5)}, ${ln.toFixed(5)} · <a href="https://map.kakao.com/link/map/${encodeURIComponent(c.name)},${la},${ln}" target="_blank" rel="noopener">카카오맵에서 열기</a></p>
+    <hr>
+    <div class="grid2"><button class="btn" data-act="edit">장소 수정</button><button class="btn" data-act="tocourse">여기서 코스 그리기</button><button class="btn" data-act="fit">지도에서 보기</button><button class="btn danger" data-act="del">삭제</button></div>`;
+  }
+  return`${head}
+  <div class="stats"><div><b class="big">${km(d)}</b><span>km</span></div><div><b>${b?fmtT(b):fmtT(d/1000*paceSec())}</b><span>${b?'최고 기록':'예상 ('+esc(pace)+'/km)'}</span></div>${b?`<div><b>${fmtT(b/(d/1000))}</b><span>최고 페이스 /km</span></div>`:''}</div>
+  ${pkS}
+  <section><h3>달린 기록</h3>
+  <form id="runf" class="row"><input type="date" id="rd" value="${today()}" style="flex:1 1 140px" aria-label="날짜"><input id="rt" placeholder="기록 (예: 28:45)" style="flex:1 1 120px" aria-label="기록 시간"><button class="btn pri" style="flex:0 0 auto">추가</button></form>
+  ${runs.length?`<ul class="runs">${runs.map(r=>`<li class="${r.time===b?'best':''}"><span>${esc(r.date)}${r.time===b?' · 최고':''}</span><span>${fmtT(r.time)}</span><span>${fmtT(r.time/(d/1000))}/km</span><button data-act="delrun" data-date="${esc(r.date)}" data-time="${r.time}" aria-label="기록 삭제">×</button></li>`).join('')}</ul>`:'<p class="hint">이 코스를 달린 뒤 날짜와 시간을 적어 두면 페이스와 최고 기록을 계산해 줘요.</p>'}
+  </section><hr>
+  <div class="grid2"><button class="btn" data-act="edit">코스 수정</button><button class="btn" data-act="gpx">GPX 내보내기</button><button class="btn" data-act="fit">코스 전체 보기</button><button class="btn danger" data-act="del">삭제</button></div>`;
+}
+function updStats(){
+  if(view!=='edit'||!draft)return;
+  const d=distOf(draft);
+  const a=$('#sd'),b=$('#st');if(a)a.textContent=km(d);if(b)b.textContent=fmtT(d/1000*paceSec());
+}
+
+/* ---------- 동작 ---------- */
+function openCourse(id){map.closePopup();sel=id;view='detail';render();const c=byId(id);if(c)focus(c)}
+function startEdit(c,kind='course',p=null){
+  map.closePopup();
+  draft=c?JSON.parse(JSON.stringify(c)):{id:null,kind,name:'',color:COLORS[courses.length%COLORS.length],memo:'',snap:true,locked:false,wps:p?[p]:[],segs:[],runs:[],ran:false,plan:'',rating:0,parking:{text:'',pt:null},created:Date.now()};
+  undo=[];pickP=false;view='edit';draft0=JSON.stringify(draft);render();
+  if(!c&&p&&kind==='place')setTimeout(()=>$('#name')?.focus({preventScroll:true}),0);
+}
+function saveDraft(){
+  task(async d=>{
+    d.memo=$('#memo').value.trim();
+    const pe=$('#plan');d.plan=d.ran?'':(pe?pe.value:d.plan||'');
+    if(!isPlace(d)&&!d.locked&&d.wps.length===1){d.kind='place';d.segs=[]}
+    if(!d.wps.length)return toast(isPlace(d)?'지도를 눌러 장소 위치를 정해 주세요':'지도에 점을 찍어 주세요');
+    const w=noun(d);
+    d.name=$('#name').value.trim()||`${w} ${courses.filter(x=>noun(x)===w).length+1}`;
+    const c=norm({...d,id:d.id||uid()});if(!c)return toast('저장할 위치가 없어요');
+    const i=courses.findIndex(x=>x.id===c.id);if(i>=0)courses[i]=c;else courses.push(c);
+    save();draft=null;undo=[];pickP=false;
+    toast(isPlace(c)?`‘${c.name}’ 장소를 저장했어요`:`‘${c.name}’ 저장했어요 · ${km(distOf(c))}km`);
+    openCourse(c.id);
+  });
+}
+P.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const a=t.dataset.act,c=byId(sel);
+  if(a==='new')startEdit(null);
+  else if(a==='newp')startEdit(null,'place');
+  else if(a==='tocourse'&&c){startEdit(null,'course',c.wps[0].slice());draft.parking=JSON.parse(JSON.stringify(c.parking));toast('장소에서 출발하는 코스를 그려요. 다음 점을 찍으세요')}
+  else if(a==='open')openCourse(t.dataset.id);
+  else if(a==='back'){sel=null;view='list';render()}
+  else if(a==='filt'){filt=t.dataset.f;store.set('runmap.filter',filt);render()}
+  else if(a==='star'&&draft){const v=+t.dataset.v;draft.rating=v===draft.rating?0:v;render()}
+  else if(a==='rate'&&c){const v=+t.dataset.v;c.rating=v===c.rating?0:v;save();render();toast(c.rating?`별점 ${c.rating}점으로 바꿨어요`:'별점을 지웠어요')}
+  else if(a==='ranT'&&c){c.ran=!c.ran;save();render()}
+  else if(a==='status'&&draft){draft.ran=t.dataset.v==='done';render()}
+  else if(a==='done'&&c){c.ran=true;save();render();toast(`뛰어본 ${noun(c)}로 옮겼어요`);if(!isPlace(c))$('#rt')?.focus()}
+  else if(a==='ppick'&&draft){pickP=!pickP;render()}
+  else if(a==='pclear'&&draft){draft.parking.pt=null;pickP=false;render()}
+  else if(a==='pgo'&&c?.parking.pt)map.setView(c.parking.pt,17);
+  else if(a==='cancel'&&draft&&draft.wps.length&&JSON.stringify(draft)!==draft0&&!t.dataset.armed){t.dataset.armed=1;t.textContent='← 한 번 더 누르면 변경 내용을 버려요';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='← 취소'}},4000)}
+  else if(a==='cancel'){const id=draft?.id;draft=null;undo=[];pickP=false;if(id&&byId(id))openCourse(id);else{view='list';render()}}
+  else if(a==='color'){draft.color=t.dataset.c;P.querySelectorAll('.colors button').forEach(b=>b.setAttribute('aria-pressed',b===t));drawDraft()}
+  else if(a==='undo')undoD();
+  else if(a==='loop')closeLoop();
+  else if(a==='rev')reverseD();
+  else if(a==='clear')clearD();
+  else if(a==='save')saveDraft();
+  else if(a==='edit'&&c)startEdit(c);
+  else if(a==='fit'&&c)focus(c);
+  else if(a==='gpx'&&c)download(fname(c.name)+'.gpx',toGPX(c),'application/gpx+xml');
+  else if(a==='del'&&c){
+    if(!t.dataset.armed){t.dataset.armed=1;t.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='삭제'}},4000);return}
+    courses=courses.filter(x=>x.id!==c.id);save();sel=null;view='list';render();toast(noun(c)+'를 삭제했어요');
+  }
+  else if(a==='delrun'&&c){const i=c.runs.findIndex(r=>r.date===t.dataset.date&&r.time===+t.dataset.time);if(i>=0){c.runs.splice(i,1);save();render()}}
+  else if(a==='backup')download(`러닝코스_백업_${today()}.json`,JSON.stringify({app:'running-course-map',version:1,exported:new Date().toISOString(),courses},null,1),'application/json');
+});
+P.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='pace'){pace=t.value;store.set('runmap.pace',pace);updStats()}
+  else if(t.id==='name'&&draft)draft.name=t.value;
+  else if(t.id==='memo'&&draft)draft.memo=t.value;
+  else if(t.id==='ptext'&&draft)draft.parking.text=t.value;
+  else if(t.id==='plan'&&draft)draft.plan=t.value;
+});
+P.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='all'){showAll=t.checked;store.set('runmap.showAll',showAll);drawCourses()}
+  else if(t.id==='snap'&&draft){draft.snap=t.checked;toast(t.checked?'이제부터 도로를 따라 이어져요':'이제부터 직선으로 이어져요')}
+  else if(t.id==='file'){importFiles([...t.files]);t.value=''}
+  else if(t.id==='plan'&&draft)draft.plan=t.value;
+  else if(t.id==='dplan'&&byId(sel)){const c=byId(sel);c.plan=t.value;save();render();toast(c.plan?`${fmtD(c.plan)}에 뛰기로 했어요`:'날짜를 지웠어요')}
+  else if(t.id==='sort'){sortBy=t.value;store.set('runmap.sort',sortBy);render()}
+});
+P.addEventListener('submit',e=>{
+  if(e.target.id!=='runf')return;
+  e.preventDefault();const c=byId(sel);if(!c)return;
+  const date=$('#rd').value||today(),time=parseT($('#rt').value);
+  if(!time)return toast('기록을 28:45 또는 1:02:30 형식으로 적어 주세요');
+  c.runs.push({date,time});c.ran=true;save();render();toast('기록을 추가했어요');
+});
+
+/* ---------- 파일 ---------- */
+const fname=s=>String(s).replace(/[\\/:*?"<>|]/g,'_').slice(0,60)||'course';
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+function toGPX(c){
+  const pts=pathOf(c);
+  if(isPlace(c))return`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="running-course-map" xmlns="http://www.topografix.com/GPX/1/1">\n<wpt lat="${pts[0][0]}" lon="${pts[0][1]}"><name>${esc(c.name)}</name>${c.memo?`<desc>${esc(c.memo)}</desc>`:''}</wpt>\n</gpx>\n`;
+  return`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="running-course-map" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(c.name)}</name><trkseg>\n${pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`}
+async function importFiles(files){
+  let n=0;
+  for(const f of files){
+    try{
+      const txt=await f.text();
+      if(/\.gpx$/i.test(f.name)||txt.trimStart().startsWith('<')){
+        const x=new DOMParser().parseFromString(txt,'application/xml');
+        const raw=[...x.getElementsByTagName('trkpt'),...x.getElementsByTagName('rtept')].map(e=>[r6(+e.getAttribute('lat')),r6(+e.getAttribute('lon'))]).filter(okPt);
+        const pts=[];raw.forEach(p=>{if(!pts.length||hav(pts.at(-1),p)>=4)pts.push(p)});
+        if(pts.length<2){
+          const w=[...x.getElementsByTagName('wpt')].filter(e=>okPt([+e.getAttribute('lat'),+e.getAttribute('lon')]));
+          if(!w.length)throw new Error('경로 점이 없음');
+          w.forEach(e=>{const c=norm({id:uid(),kind:'place',name:(e.getElementsByTagName('name')[0]?.textContent||f.name.replace(/\.gpx$/i,'')).trim(),color:COLORS[courses.length%COLORS.length],memo:(e.getElementsByTagName('desc')[0]?.textContent||'').trim(),wps:[[r6(+e.getAttribute('lat')),r6(+e.getAttribute('lon'))]],segs:[],created:Date.now()});if(c){courses.push(c);n++}});
+          continue;
+        }
+        const nm=(x.getElementsByTagName('name')[0]?.textContent||f.name.replace(/\.gpx$/i,'')).trim();
+        const c=norm({id:uid(),name:nm,color:COLORS[courses.length%COLORS.length],memo:'GPX 파일에서 가져옴',locked:true,ran:true,wps:[pts[0],pts.at(-1)],segs:[pts],created:Date.now()});
+        courses.push(c);n++;sel=c.id;
+      }else{
+        const j=JSON.parse(txt);const arr=(Array.isArray(j)?j:j.courses||[]).map(norm).filter(Boolean);
+        arr.forEach(c=>{const i=courses.findIndex(x=>x.id===c.id);if(i>=0)courses[i]=c;else courses.push(c);n++});
+      }
+    }catch(e){toast(`‘${f.name}’을 읽지 못했어요`);console.error(e)}
+  }
+  if(n){save();toast(`${n}개를 가져왔어요`);if(files.length===1&&sel&&byId(sel)&&/\.gpx$/i.test(files[0].name))openCourse(sel);else{view='list';render();const all=courses.flatMap(pathOf);fit(all)}}
+}
+
+/* ---------- 지도 위 컨트롤 ---------- */
+$('#layer').addEventListener('change',e=>setBase(e.target.value));
+/* 내 위치: 누르면 계속 따라가고, 지도를 끌면 따라가기만 멈춤. 다시 누르면 다시 따라가고, 따라가는 중에 누르면 끔 */
+let watchId=null,follow=true,meM=null,meC=null,lastLL=null;
+function locBtn(){const b=$('#locate');const on=watchId!==null;b.classList.toggle('on',on&&follow);b.textContent=!on?'내 위치':follow?'따라가는 중':'내 위치로';b.setAttribute('aria-pressed',on&&follow)}
+function stopLoc(){if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=null;meLayer.clearLayers();meM=meC=lastLL=null;locBtn()}
+$('#locate').addEventListener('click',()=>{
+  if(watchId!==null&&!follow){follow=true;if(lastLL)map.panTo(lastLL);locBtn();return}
+  if(watchId!==null){stopLoc();toast('위치 따라가기를 껐어요');return}
+  if(!navigator.geolocation)return toast('이 브라우저는 위치를 지원하지 않아요');
+  if(!window.isSecureContext)return toast('위치는 https 주소나 이 PC(127.0.0.1)에서 연 지도에서만 쓸 수 있어요');
+  follow=true;let first=true;toast('현재 위치를 찾는 중…');
+  watchId=navigator.geolocation.watchPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude],acc=Math.min(p.coords.accuracy||30,500);lastLL=ll;
+    if(!meM){meC=L.circle(ll,{radius:acc,color:'#1f6feb',weight:1,fillOpacity:.1,interactive:false}).addTo(meLayer);meM=L.marker(ll,{icon:icon('<div class="me"></div>'),interactive:false,keyboard:false,zIndexOffset:3000}).addTo(meLayer)}
+    else{meM.setLatLng(ll);meC.setLatLng(ll).setRadius(acc)}
+    if(first){map.setView(ll,Math.max(map.getZoom(),16));first=false}else if(follow)map.panTo(ll);
+    locBtn();
+  },e=>{stopLoc();toast(e.code===1?'위치 권한이 꺼져 있어요. 브라우저 설정에서 이 사이트의 위치를 허용해 주세요':'위치를 가져올 수 없어요. 잠시 뒤 다시 눌러 주세요')},{enableHighAccuracy:true,timeout:20000,maximumAge:5000});
+  locBtn();
+});
+map.on('dragstart',()=>{if(watchId!==null&&follow){follow=false;locBtn()}});
+/* 휴대폰: 목록 접고 지도 크게 보기 */
+$('#fold').addEventListener('click',()=>{const f=document.body.classList.toggle('folded');$('#fold').textContent=f?'목록 펼치기':'지도 크게';$('#fold').setAttribute('aria-expanded',!f);setTimeout(()=>map.invalidateSize(),50)});
+const res=$('#res');let found=[];
+$('#sf').addEventListener('submit',async e=>{
+  e.preventDefault();const q=$('#q').value.trim();if(q.length<2)return;
+  try{
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ko&q='+encodeURIComponent(q));
+    found=await r.json();
+    res.innerHTML=found.length?found.map((x,i)=>`<button type="button" data-i="${i}">${esc(x.display_name)}</button>`).join(''):'<p>검색 결과가 없어요</p>';
+    res.hidden=false;
+  }catch{toast('검색에 실패했어요. 인터넷 연결을 확인해 주세요')}
+});
+res.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=found[+b.dataset.i];if(x)map.setView([+x.lat,+x.lon],16);res.hidden=true});
+$('#q').addEventListener('input',e=>{if(!e.target.value)res.hidden=true});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')res.hidden=true;
+  if(view==='edit'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();undoD()}
+});
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+window.addEventListener('beforeunload',e=>{if(view==='edit'&&draft&&draft.wps.length>1){e.preventDefault();e.returnValue=''}});
+
+render();
+initFile();
+}
+</script>
+</body>
+</html>
